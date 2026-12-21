@@ -12,6 +12,9 @@ concurrency:
 env:
   JAVA_VERSION: '17'
   JAVA_DISTRIBUTION: 'temurin'
+  APP_NAME: 'GO66'
+  APP_ID_SFX: '.go66'
+  ARTIFACT_SFX: '-go66'
 
 jobs:
   build:
@@ -32,42 +35,6 @@ jobs:
           sed -ri "s/appVersionName.+/appVersionName = \"$app_version\"/" $ver_file
           echo "APP_VERSION=$app_version" >> $GITHUB_ENV
           echo "ANDROID_NDK_VERSION=$(version ndkVersion)" >> $GITHUB_ENV
-
-      - name: Export vars
-        env:
-          APP_NAME: ${{ vars.APP_NAME }}
-          APP_ID_SFX: ${{ vars.APP_ID_SFX }}
-          ARTIFACT_SFX: ${{ vars.ARTIFACT_SFX }}
-        run: |
-          export_vars() {
-            for name in "$@"; do
-              local value="${!name}"
-              [ -z "$value" ] && continue
-              [ "$value" = "none" ] && value=""
-              echo "$name=$value" >> "$GITHUB_ENV"
-            done
-          }
-          export_vars APP_NAME APP_ID_SFX ARTIFACT_SFX
-
-      - name: Prepare build identifiers
-        env:
-          BRANCH_OWNER: ${{ github.event.pull_request.head.repo.owner.login || github.repository_owner }}
-          BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
-        run: |
-          [ -v APP_NAME ] && [ -v APP_ID_SFX ] && [ -v ARTIFACT_SFX ] && exit 0
-
-          sanitize_package_segment() {
-            tr '[:upper:]' '[:lower:]' <<< "$1" \
-              | sed -E 's/[^a-z0-9]+/_/g; s/^_+|_+$//g; s/_+/_/g; s/^([0-9])/x\1/'
-          }
-
-          owner="$(sanitize_package_segment "$BRANCH_OWNER")"
-          branch="$(sanitize_package_segment "$BRANCH_NAME")"
-          sha="$(git rev-parse --short HEAD)"
-
-          [ -v APP_NAME ] || echo "APP_NAME=Fermata Auto (${BRANCH_OWNER}-${sha})" >> "$GITHUB_ENV"
-          [ -v APP_ID_SFX ] || echo "APP_ID_SFX=.${owner}" >> "$GITHUB_ENV"
-          [ -v ARTIFACT_SFX ] || echo "ARTIFACT_SFX=-${owner}-${branch}" >> "$GITHUB_ENV"
 
       - name: Set up JDK ${{ env.JAVA_VERSION }}
         uses: actions/setup-java@v4
@@ -94,7 +61,11 @@ jobs:
 
       - name: Create keystore and local.properties
         run: |
-          [ -z "${{ secrets.CI_KEYSTORE }}" ] && exit 0
+          if [ -z "${{ secrets.CI_KEYSTORE }}" ]; then
+            keytool -genkeypair -keystore keystore.jks -alias go66 -keyalg RSA -keysize 2048 -validity 10000 -storepass go66temp -keypass go66temp -dname "CN=Ugur KARABULUT"
+            printf 'storeFile=%s\nkeyAlias=go66\nkeyPassword=go66temp\nstorePassword=go66temp\n' "$(pwd)/keystore.jks" > local.properties
+            exit 0
+          fi
           echo "${{ secrets.CI_KEYSTORE }}" | base64 -d > keystore.jks
 
           cat > local.properties <<EOF
@@ -123,7 +94,7 @@ jobs:
       - name: Upload arm64 APK
         uses: actions/upload-artifact@v4
         with:
-          name: fermata-auto-${{ env.APP_VERSION }}${{ env.ARTIFACT_SFX }}-arm64
+          name: GO66-${{ env.APP_VERSION }}${{ env.ARTIFACT_SFX }}-arm64
           path: dist/arm64/*.apk
           retention-days: 30
           if-no-files-found: error
@@ -131,7 +102,7 @@ jobs:
       - name: Upload arm APK
         uses: actions/upload-artifact@v4
         with:
-          name: fermata-auto-${{ env.APP_VERSION }}${{ env.ARTIFACT_SFX }}-arm
+          name: GO66-${{ env.APP_VERSION }}${{ env.ARTIFACT_SFX }}-arm
           path: dist/arm/*.apk
           retention-days: 30
           if-no-files-found: error
