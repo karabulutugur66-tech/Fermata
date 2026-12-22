@@ -27,6 +27,13 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Apply GO66 patch
+        run: |
+          for z in GO66-*.zip; do
+            [ -f "$z" ] && unzip -o "$z"
+          done
+          true
+
       - name: Read versions from version catalog
         run: |
           ver_file=gradle/libs.versions.toml
